@@ -160,6 +160,10 @@ const uploadStorage = multer.diskStorage({
       return cb(null, "logo" + ext);
     }
 
+    if (file.fieldname === "DP_COVER_SHEET_UPLOAD") {
+      return cb(null, "deployment-cover-sheet.pdf");
+    }
+
     cb(null, safeOriginal);
   },
 });
@@ -1304,6 +1308,7 @@ app.post(
     { name: "TAK_API_P12_UPLOAD", maxCount: 1 },
     { name: "TAK_CA_UPLOAD", maxCount: 1 },
     { name: "BRAND_LOGO_UPLOAD", maxCount: 1 },
+    { name: "DP_COVER_SHEET_UPLOAD", maxCount: 1 },
   ]),
   (req, res) => {
     const wantsJson =
@@ -1479,6 +1484,13 @@ app.post(
     // IMPORTANT: if no logo file uploaded, we do NOT touch merged.BRAND_LOGO_URL
     // so it stays whatever it was before.
 
+    const coverSheetFiles = files.DP_COVER_SHEET_UPLOAD || [];
+    if (coverSheetFiles.length > 0) {
+      const f = coverSheetFiles[0];
+      const relPath = path.relative(process.cwd(), f.path);
+      merged.DP_COVER_SHEET_PATH = relPath.replace(/\\/g, "/");
+    }
+
     // Save the FULL merged settings object
     try {
       settingsSvc.saveSettings(merged);
@@ -1531,6 +1543,7 @@ app.post(
             p12: (files.TAK_API_P12_UPLOAD || []).length > 0,
             ca: (files.TAK_CA_UPLOAD || []).length > 0,
             logo: (files.BRAND_LOGO_UPLOAD || []).length > 0,
+            coverSheet: (files.DP_COVER_SHEET_UPLOAD || []).length > 0,
           },
         },
       });

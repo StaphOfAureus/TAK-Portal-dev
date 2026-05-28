@@ -39,7 +39,8 @@
         "PORTAL_AUTH_ENABLED",
         "BETA_MODE",
         "MOU_ENABLED",
-        "MOU_SEND_EMAILS"
+        "MOU_SEND_EMAILS",
+        "DP_USE_COVER_SHEET"
       ]);
 
       function renderField(key, label, helpText, defaultValue) {
@@ -1522,6 +1523,36 @@
     <div class="card">
       <details class="settings-section">
         <summary class="settings-summary">Deployment Packet Settings</summary>
+
+        <div class="settings-body">
+          <h3 style="margin:0 0 .5rem 0;">Cover Sheet</h3>
+          <div class="grid2" style="align-items:flex-start; gap:1rem;">
+            <div>
+              <% renderField("DP_USE_COVER_SHEET","Use Cover Sheet","true/false – whether to use a cover sheet in deployment packets."); %>
+            </div>
+
+            <div style="display:flex;flex-direction:column;min-width:0;">
+              <label class="settings-field" style="display:block;">
+                <span class="settings-label">
+                  Cover Sheet Upload
+                </span>
+
+                <div style="display:flex;gap:0.75rem;align-items:flex-end;min-width:0;">
+                  <input id="dp-cover-sheet-pdf" type="file" name="DP_COVER_SHEET_UPLOAD" accept=".pdf" style="flex:1; min-width:0;" />
+                  <button id="dp-pdf-upload-btn" type="submit" name="_uploadCoverSheet" value="1" style="padding:0.5rem 1rem; background-color: var(--primary-color, #007bff); color:white; border:none; border-radius:0.375rem; cursor:pointer; font-weight:500;">Upload</button>
+                </div>
+                <small class="settings-help">
+                  Upload a .pdf file to act as the cover sheet for deployment packets.
+                </small>
+                <% if (settings && settings.DP_COVER_SHEET_PATH) { %>
+                  <small class="settings-help">Stored file: <code><%= settings.DP_COVER_SHEET_PATH %></code></small>
+                <% } %>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <hr style="margin:1rem 0;opacity:.35;" />
 
         <div class="settings-body">
           <h3 style="margin:0 0 .5rem 0;">Color / Team</h3>

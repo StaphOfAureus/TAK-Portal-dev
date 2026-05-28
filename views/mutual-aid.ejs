@@ -293,6 +293,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>
 // ----- Shared helpers -----
 function esc(s){
@@ -936,7 +937,7 @@ async function buildDeploymentPacketPdf() {
       throw new Error("QR library failed to load.");
     }
 
-    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "letter" });
+    let doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "letter" });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
 
@@ -1096,6 +1097,9 @@ async function buildDeploymentPacketPdf() {
       .replace(/-+/g, "-")
       .replace(/^[-_]+|[-_]+$/g, "")
       || "deployment-packet").toLowerCase();
+    
+    doc = await prependCoverSheetIfEnabled(doc);
+
     return doc;
   } catch (e) {
     throw e;
@@ -1107,7 +1111,10 @@ async function buildDeploymentPacketPdf() {
 // Download the same packet built by buildDeploymentPacketPdf().
 async function downloadDeploymentPacket() {
   try {
-    const doc = await buildDeploymentPacketPdf();
+    let doc = await buildDeploymentPacketPdf();
+
+    // Prepend cover sheet if it exists
+    //doc = await prependCoverSheetIfEnabled(doc); Moved to build function
 
     const filenameSafe = ((qrActiveItem?.username || "deployment-packet")
       .trim()
@@ -1120,6 +1127,107 @@ async function downloadDeploymentPacket() {
     setMsg(qrMsg, "Packet downloaded.", true);
   } catch (e) {
     setMsg(qrMsg, e?.message || String(e), false);
+  }
+}
+
+/**
+ * Prepend the cover sheet PDF (if it exists) to the generated deployment packet.
+ * Returns a new PDFDocument with the cover sheet first, then the original pages.
+ */
+async function prependCoverSheetIfEnabled(jspdfDoc) {
+  function warnCoverSheet(message) {
+    console.warn(message);
+    if (typeof setMsg === 'function' && window.qrMsg) {
+      setMsg(qrMsg, message + ' Downloading packet without cover sheet.', false);
+    }
+  }
+
+  try {
+    // Fetch deployment packet settings to check if cover sheet is enabled and exists
+    const settingsRes = await fetch('/api/mutual-aid/settings/cover-sheet');
+    if (!settingsRes.ok) {
+      warnCoverSheet("Failed to fetch cover sheet settings.");
+      return jspdfDoc;
+    }
+    
+    const settings = await settingsRes.json();
+    
+    // If no cover sheet path or cover sheet is disabled, just return the original doc
+    if (!settings.coverSheetUrl) {
+      return jspdfDoc;
+    }
+
+    // Import pdf-lib from global scope
+    const { PDFDocument } = window.PDFLib;
+    if (!PDFDocument) {
+      warnCoverSheet("pdf-lib failed to load, skipping cover sheet prepend.");
+      return jspdfDoc;
+    }
+
+    // Convert the jsPDF document to bytes
+    const jspdfBytes = jspdfDoc.output('arraybuffer');
+
+    // Fetch the cover sheet PDF from the server
+    const coverSheetUrl = settings.coverSheetUrl;
+    const coverRes = await fetch(coverSheetUrl);
+    if (!coverRes.ok) {
+      warnCoverSheet("Failed to fetch cover sheet from server.");
+      return jspdfDoc;
+    }
+    const coverBytes = await coverRes.arrayBuffer();
+
+    // Load both PDFs using pdf-lib
+    const coverDoc = await PDFDocument.load(coverBytes);
+    const generatedDoc = await PDFDocument.load(jspdfBytes);
+
+    // Create a new PDFDocument to hold the merged result
+    const mergedDoc = await PDFDocument.create();
+
+    // Copy all pages from the cover sheet first
+    const coverPageIndices = coverDoc.getPageIndices();
+    const copiedCoverPages = await mergedDoc.copyPages(coverDoc, coverPageIndices);
+    copiedCoverPages.forEach(page => {
+      mergedDoc.addPage(page);
+    });
+
+    // Copy all pages from the generated document
+    const generatedPageIndices = generatedDoc.getPageIndices();
+    const copiedGeneratedPages = await mergedDoc.copyPages(generatedDoc, generatedPageIndices);
+    copiedGeneratedPages.forEach(page => {
+      mergedDoc.addPage(page);
+    });
+
+    // Return the merged PDF as a jsPDF-compatible object
+    const mergedBytes = await mergedDoc.save();
+    
+    // Create a wrapper object instead of modifying Blob (which is read-only)
+    const pdfWrapper = {
+      _blob: new Blob([mergedBytes], { type: 'application/pdf' }),
+      _bytes: mergedBytes,
+      
+      save: function(filename) {
+        const url = URL.createObjectURL(this._blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      },
+      
+      output: function(type) {
+        if (type === 'arraybuffer') return this._bytes;
+        if (type === 'blob') return this._blob;
+        return this._bytes;
+      }
+    };
+
+    return pdfWrapper;
+  } catch (e) {
+    console.error("Error prepending cover sheet:", e);
+    // If something fails, just return the original doc
+    return jspdfDoc;
   }
 }
 

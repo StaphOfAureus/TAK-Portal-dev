@@ -1,4 +1,6 @@
 const router = require("express").Router();
+const path = require("path");
+const fs = require("fs");
 const mutualAid = require("../services/mutualAid.service");
 const emailSvc = require("../services/email.service");
 const auditSvc = require("../services/auditLog.service");
@@ -198,6 +200,46 @@ Sent from TAK Portal.
     res.json({ success: true });
   } catch (err) {
     res.status(400).json({ error: toErrorPayload(err) });
+  }
+});
+
+// Get deployment packet settings (cover sheet path)
+router.get("/settings/cover-sheet", (req, res) => {
+  try {
+    const settingsSvc = require("../services/settings.service");
+    const settings = settingsSvc.getSettings() || {};
+    res.json({
+      DP_COVER_SHEET_PATH: settings.DP_COVER_SHEET_PATH || null,
+      DP_USE_COVER_SHEET: String(settings.DP_USE_COVER_SHEET || "false").toLowerCase(),
+      coverSheetUrl:
+        settings.DP_COVER_SHEET_PATH && String(settings.DP_USE_COVER_SHEET || "false").toLowerCase() === "true"
+          ? "/api/mutual-aid/settings/cover-sheet/download"
+          : null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: toErrorPayload(err) });
+  }
+});
+
+router.get("/settings/cover-sheet/download", (req, res) => {
+  try {
+    const settingsSvc = require("../services/settings.service");
+    const settings = settingsSvc.getSettings() || {};
+    const coverSheetPath = settings.DP_COVER_SHEET_PATH;
+    if (!coverSheetPath) {
+      return res.status(404).json({ error: "Cover sheet not configured." });
+    }
+
+    const absolutePath = path.resolve(process.cwd(), coverSheetPath);
+    if (!fs.existsSync(absolutePath)) {
+      return res.status(404).json({ error: "Cover sheet file not found." });
+    }
+
+    res.sendFile(absolutePath, {
+      headers: { "Content-Type": "application/pdf" },
+    });
+  } catch (err) {
+    res.status(500).json({ error: toErrorPayload(err) });
   }
 });
 
